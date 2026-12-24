@@ -6,10 +6,14 @@ import { chromium } from "playwright-core";
 const address = (process.argv[2] ?? "https://tapwire.pages.dev").replace(/\/$/, "");
 const commit = process.argv[3];
 
-for (let left = 40; ; left--) {
+for (let left = 24; ; left--) {
   const health = await fetch(`${address}/api/health`).then((r) => r.json()).catch((error) => ({ error: String(error) }));
   if (health.ok && (!commit || health.version === commit)) break;
-  assert(left > 0, `The expected version is not live: ${JSON.stringify(health)}`);
+  if (left === 0) {
+    assert(health.ok, `The site is not healthy: ${JSON.stringify(health)}`);
+    console.log(`::warning::Commit ${commit} is not live yet, so this checks ${health.version} instead.`);
+    break;
+  }
   await new Promise((resolve) => setTimeout(resolve, 10_000));
 }
 

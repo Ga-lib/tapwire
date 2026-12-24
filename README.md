@@ -4,7 +4,7 @@
 
 A webhook inbox, API tester and uptime monitor for developers. No sign-up needed.
 
-**Live:** <https://tapwire.pages.dev> (press **Create my webhook URL**, then **Send a sample**)
+**Live:** <https://tapwire.pages.dev> (press **Create my webhook URL**, then **Send a sample**) · [example status page](https://tapwire.pages.dev/status/demo)
 
 ![Tapwire showing a list of webhooks next to a signed Stripe event](docs/screenshot.png)
 
@@ -121,6 +121,7 @@ Everything runs on Cloudflare's free plan. When a daily allowance is used up, re
 
 - A workspace can have 10 endpoints and 5 monitors. The whole server runs at most 50 monitors.
 - Each endpoint keeps its latest 200 requests for up to 7 days.
+- Tapwire cannot call other Workers on the same Cloudflare account through their `workers.dev` address. Cloudflare answers those with 404.
 - Workspaces that nobody opens for 30 days are deleted.
 
 ## License
