@@ -1,4 +1,4 @@
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { sign } from "../src/core/signature";
 import { call, Client, env, type EndpointJson, type PageJson, type RequestJson } from "./helpers";
@@ -73,6 +73,67 @@ describe("receiving", () => {
     const { id } = await make(client);
     const answers = await Promise.all(Array.from({ length: 125 }, () => call(`/h/${id}`, { method: "POST" })));
     expect(answers.filter((r) => r.status === 429)).toHaveLength(5);
+  });
+});
+
+describe("repeated events", () => {
+  it("points to the first request with the same event ID", async () => {
+    const client = await Client.create();
+    const { id } = await make(client);
+    const post = (headers: Record<string, string>, body = "{}") => call(`/h/${id}`, { method: "POST", body, headers });
+    await post({ "webhook-id": "msg_1" });
+    await post({ "webhook-id": "msg_2" });
+    await post({ "webhook-id": "msg_1" });
+    await post({ "webhook-id": "msg_1" });
+    await post({ "stripe-signature": "t=1,v1=00" }, '{"id":"evt_1"}');
+    await post({ "stripe-signature": "t=2,v1=11" }, '{"id":"evt_1"}');
+    await post({}, '{"id":"evt_1"}');
+    const seen = (await inbox(client, id)).requests.toReversed().map((r) => r.repeatOf);
+    expect(seen).toEqual([null, null, 1, 1, null, 5, null]);
+  });
+
+  it("upgrades an endpoint that an older version created", async () => {
+    const client = await Client.create();
+    const { id } = await make(client);
+    await call(`/h/${id}/old`, { method: "POST", headers: { "webhook-id": "a" } });
+    const room = env.ENDPOINTS.getByName(id);
+    await runInDurableObject(room, (_, state) => {
+      state.storage.sql.exec("DROP INDEX requests_by_event; ALTER TABLE requests DROP COLUMN event_key; ALTER TABLE requests DROP COLUMN repeat_of;");
+      state.storage.kv.delete("schema");
+    });
+    await evictDurableObject(room);
+    await call(`/h/${id}/new`, { method: "POST", headers: { "webhook-id": "b" } });
+    expect((await inbox(client, id)).requests.map((r) => [r.path, r.repeatOf])).toEqual([["/new", null], ["/old", null]]);
+  });
+});
+
+describe("share links", () => {
+  it("shows one request without its secrets, until it is turned off", async () => {
+    const client = await Client.create();
+    const { id } = await make(client);
+    await call(`/h/${id}?token=abc123&page=2`, { method: "POST", body: "hello", headers: { authorization: "Bearer abc123", "x-shop": "dhaka", "x-hub-signature-256": "sha256=99" } });
+    const path = `/endpoints/${id}/requests/${(await inbox(client, id)).requests[0]!.id}/share`;
+    const link = await client.expect<{ url: string }>(201, "POST", path);
+    expect((await client.expect<{ url: string }>(201, "POST", path)).url).toBe(link.url);
+    const share = link.url.split("/").at(-1)!;
+    const text = await (await call(`/api/v1/shared/${share}`)).text();
+    expect(text).toContain("hello");
+    expect(text).toContain("dhaka");
+    expect(text).toContain("page=2");
+    expect(text).not.toMatch(/abc123|sha256=99/);
+    expect(text).not.toContain(id);
+    await (await Client.create()).expect(404, "DELETE", path);
+    await client.expect(204, "DELETE", path);
+    expect((await call(`/api/v1/shared/${share}`)).status).toBe(404);
+  });
+
+  it("stops working when it expires", async () => {
+    const client = await Client.create();
+    const { id } = await make(client);
+    await call(`/h/${id}`, { method: "POST" });
+    const link = await client.expect<{ url: string }>(201, "POST", `/endpoints/${id}/requests/${(await inbox(client, id)).requests[0]!.id}/share`);
+    await env.DB.prepare("UPDATE shares SET expires_at = 1 WHERE endpoint_id = ?").bind(id).run();
+    expect((await call(`/api/v1/shared/${link.url.split("/").at(-1)}`)).status).toBe(404);
   });
 });
 

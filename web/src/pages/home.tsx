@@ -55,8 +55,8 @@ export function Home({ signedIn, onEnter }: { signedIn: boolean; onEnter: (key: 
         </figure>
       </section>
       <section className="tools" aria-label="What Tapwire does">
-        <article><h2>Inbox</h2><p>Search by any text in a request. Signature checks explain what is wrong, for GitHub, Stripe, Shopify, Slack, Standard Webhooks and plain HMAC.</p></article>
-        <article><h2>Tester</h2><p>Send a request and test the status, speed, headers or a JSON value. Save it as a monitor when it works.</p></article>
+        <article><h2>Inbox</h2><p>Search by any text, compare two requests and spot events that were sent twice. Signature checks for GitHub, Stripe, Shopify, Slack and others say what is wrong.</p></article>
+        <article><h2>Tester</h2><p>Paste a cURL command or fill in the form, then check the status, speed, headers or a JSON value. Save it as a monitor when it works.</p></article>
         <article><h2>Monitors</h2><p>Run the same checks every 5 minutes. Get an alert in Slack or Discord, and share a public status page.</p></article>
         <article><h2>Terminal</h2><p>Bring live webhooks to your own machine, with no tunnel to set up. The <Link href="/docs">docs</Link> show the command.</p></article>
       </section>

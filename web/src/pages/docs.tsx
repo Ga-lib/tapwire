@@ -37,12 +37,17 @@ export function Docs() {
         <Snippet text={`curl ${origin}/api/v1/endpoints \\\n  -H "Authorization: Bearer $TAPWIRE_KEY"`} />
       </section>
       <section>
+        <h2>Repeated events</h2>
+        <p>Most senders deliver an event again when your server is slow or answers with an error, so the same order can arrive twice. Tapwire marks a request as a repeat when its event ID was seen before. It looks at <code>webhook-id</code>, <code>X-GitHub-Delivery</code>, <code>X-Shopify-Event-Id</code>, <code>X-Shopify-Webhook-Id</code>, <code>Idempotency-Key</code>, <code>X-Event-Id</code>, and the event ID in Stripe and Slack bodies.</p>
+      </section>
+      <section>
         <h2>Limits</h2>
         <dl className="limits">
           <div><dt>Endpoints</dt><dd>10 in a workspace, 120 requests a minute each</dd></div>
           <div><dt>Request body</dt><dd>256 KB</dd></div>
           <div><dt>Stored requests</dt><dd>The latest 200 for each endpoint, for up to 7 days</dd></div>
           <div><dt>Monitors</dt><dd>5 in a workspace, every 5 minutes at most</dd></div>
+          <div><dt>Share links</dt><dd>Work for 7 days, or until you turn them off</dd></div>
           <div><dt>Forwarding</dt><dd>5 attempts, waiting 10 s, 1 min, 5 min and 30 min</dd></div>
         </dl>
       </section>

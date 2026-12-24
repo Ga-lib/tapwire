@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, messageOf, type Captured, type CapturedDetail, type CapturedPage, type Delivery, type Endpoint, type EndpointDetail } from "../api";
-import { ago, bytes, clock, millis, moment, toCurl } from "../format";
+import { diffLines } from "../diff";
+import { ago, bytes, clock, millis, moment, pretty, toCurl } from "../format";
 import { go, Link } from "../router";
 import { Button, Code, ConfirmButton, CopyButton, Field, Headers, Problem, Tabs } from "../ui";
 import { EndpointSettings } from "./endpoint-settings";
@@ -64,6 +65,7 @@ function EndpointView({ endpoint, requestId, onRename, onDelete }: { endpoint: E
   const [problem, setProblem] = useState("");
   const [settings, setSettings] = useState(false);
   const [sending, setSending] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const [delivery, setDelivery] = useState<Delivery | null>(null);
   const filtered = q !== "" || method !== "" || signature !== "";
@@ -114,6 +116,24 @@ function EndpointView({ endpoint, requestId, onRename, onDelete }: { endpoint: E
     try { await api("POST", `/endpoints/${endpoint.id}/sample`); setProblem(""); } catch (error) { setProblem(messageOf(error)); }
     setSending(false);
   };
+  /** Saves the shown requests, with their headers and bodies, as one JSON file. */
+  const download = async () => {
+    setExporting(true);
+    try {
+      const requests: CapturedDetail[] = [];
+      // Six at a time keeps well inside the rate limit and the browser's own limit.
+      for (let i = 0; i < list.length; i += 6) {
+        requests.push(...await Promise.all(list.slice(i, i + 6).map((r) => api<CapturedDetail>("GET", `/endpoints/${endpoint.id}/requests/${r.id}`))));
+      }
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([JSON.stringify({ endpoint: endpoint.name, exportedAt: new Date().toISOString(), requests }, null, 2)], { type: "application/json" }));
+      link.download = `tapwire-${endpoint.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+      setProblem("");
+    } catch (error) { setProblem(messageOf(error)); }
+    setExporting(false);
+  };
   const clear = async () => {
     try { await api("DELETE", `/endpoints/${endpoint.id}/requests`); setList([]); setNext(null); go(`/inbox/${endpoint.id}`); } catch (error) { setProblem(messageOf(error)); }
   };
@@ -155,7 +175,7 @@ function EndpointView({ endpoint, requestId, onRename, onDelete }: { endpoint: E
                     <span className="mono method">{r.method}</span>
                     <span className="mono path">{r.path}</span>
                     <time dateTime={new Date(r.at).toISOString()}>{clock(r.at)}</time>
-                    <span className="meta">{bytes(r.size)}{r.signature !== "off" && <span className={`tag ${SIGNATURES[r.signature][1]}`}>{SIGNATURES[r.signature][0]}</span>}</span>
+                    <span className="meta">{bytes(r.size)}<span className="tags">{r.repeatOf !== null && <span className="tag">Repeat</span>}{r.signature !== "off" && <span className={`tag ${SIGNATURES[r.signature][1]}`}>{SIGNATURES[r.signature][0]}</span>}</span></span>
                   </Link>
                 </li>
               ))}
@@ -165,11 +185,12 @@ function EndpointView({ endpoint, requestId, onRename, onDelete }: { endpoint: E
             : <div className="pad"><p>Waiting for the first request.</p><p className="quiet">Send one from a terminal, or press Send a sample.</p><Code text={`curl ${endpoint.url} \\\n  -d '{"hello":"tapwire"}'`} /></div>)}
           <div className="list-end">
             {next && <Button onClick={() => load(next)}>Show older</Button>}
+            {list.length > 0 && <Button kind="quiet" busy={exporting} onClick={download}>{exporting ? "Preparing…" : "Export"}</Button>}
             {list.length > 0 && !filtered && <ConfirmButton confirm="Delete all requests" onConfirm={clear}>Clear inbox</ConfirmButton>}
           </div>
         </section>
         <section className="detail" aria-label="Request details">
-          {requestId ? <RequestView key={requestId} endpointId={endpoint.id} id={requestId} update={delivery} /> : list.length > 0 && <p className="quiet pad">Choose a request to read it.</p>}
+          {requestId ? <RequestView key={requestId} endpointId={endpoint.id} id={requestId} update={delivery} others={list} /> : list.length > 0 && <p className="quiet pad">Choose a request to read it.</p>}
         </section>
       </div>
     </>
@@ -193,10 +214,10 @@ function Tape({ list, state }: { list: Captured[]; state: "connecting" | "live" 
   );
 }
 
-function RequestView({ endpointId, id, update }: { endpointId: string; id: string; update: Delivery | null }) {
+function RequestView({ endpointId, id, update, others }: { endpointId: string; id: string; update: Delivery | null; others: Captured[] }) {
   const [request, setRequest] = useState<CapturedDetail | null>(null);
   const [problem, setProblem] = useState("");
-  const [tab, setTab] = useState<"body" | "headers" | "deliveries">("body");
+  const [tab, setTab] = useState<"body" | "headers" | "deliveries" | "compare">("body");
   const [target, setTarget] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -222,6 +243,14 @@ function RequestView({ endpointId, id, update }: { endpointId: string; id: strin
     setBusy(false);
   };
 
+  const [link, setLink] = useState<{ url: string; expiresAt: number } | null>(null);
+  const share = async () => {
+    try { setLink(await api("POST", `/endpoints/${endpointId}/requests/${id}/share`)); setProblem(""); } catch (error) { setProblem(messageOf(error)); }
+  };
+  const unshare = async () => {
+    try { await api("DELETE", `/endpoints/${endpointId}/requests/${id}/share`); setLink(null); } catch (error) { setProblem(messageOf(error)); }
+  };
+
   const back = <Link className="back" href={`/inbox/${endpointId}`}>Back to the list</Link>;
   if (!request) return <div className="pad">{back}{problem ? <Problem>{problem}</Problem> : <p className="quiet" role="status">Loading…</p>}</div>;
   const url = `${location.origin}/h/${endpointId}${request.path === "/" ? "" : request.path}${request.query}`;
@@ -231,12 +260,21 @@ function RequestView({ endpointId, id, update }: { endpointId: string; id: strin
       <h2 className="mono">{request.method} {request.path}{request.query}</h2>
       <p className="quiet">{moment(request.at)}, {ago(request.at)}. {bytes(request.size)}{request.contentType && `, ${request.contentType}`}</p>
       {request.signature !== "off" && <p className={`verdict ${SIGNATURES[request.signature][1]}`}><b>{SIGNATURES[request.signature][0]}.</b> {request.signatureDetail}</p>}
+      {request.repeatOf !== null && <Repeat first={others.find((r) => r.seq === request.repeatOf)} endpointId={endpointId} />}
       <div className="row between">
         <Tabs label="Parts of the request" value={tab} onChange={setTab} tabs={[
-          { id: "body", label: "Body" }, { id: "headers", label: `Headers (${request.headers.length})` }, { id: "deliveries", label: `Deliveries (${deliveries.length})` },
+          { id: "body", label: "Body" }, { id: "headers", label: `Headers (${request.headers.length})` }, { id: "deliveries", label: `Deliveries (${deliveries.length})` }, { id: "compare", label: "Compare" },
         ]} />
-        {request.encoding === "text" && <CopyButton kind="quiet" label="Copy as cURL" text={toCurl({ method: request.method, url, headers: request.headers, body: request.body })} />}
+        <div className="row tight"><Button kind="quiet" onClick={share}>Share</Button>{request.encoding === "text" && <CopyButton kind="quiet" label="Copy as cURL" text={toCurl({ method: request.method, url, headers: request.headers, body: request.body })} />}</div>
       </div>
+      {link && (
+        <div className="panel share">
+          <p className="mono small">{link.url}</p>
+          <div className="row"><CopyButton text={link.url} label="Copy link" kind="main" /><Button kind="quiet" onClick={unshare}>Turn off</Button></div>
+          <p className="hint">Anyone with this link can read this request until {moment(link.expiresAt)}. Headers that look secret are hidden, but the body is shown in full.</p>
+        </div>
+      )}
+      {tab === "compare" && <Compare endpointId={endpointId} current={request} others={others} />}
       {tab === "body" && <>{request.encoding === "base64" && <p className="hint">This body is binary, so it is shown as base64.</p>}<Code text={request.body} empty="This request has no body." /></>}
       {tab === "headers" && <Headers list={request.headers} />}
       {tab === "deliveries" && (deliveries.length === 0
@@ -254,5 +292,52 @@ function RequestView({ endpointId, id, update }: { endpointId: string; id: strin
       </form>
       <Problem>{problem}</Problem>
     </article>
+  );
+}
+
+function Repeat({ first, endpointId }: { first?: Captured; endpointId: string }) {
+  return (
+    <p className="verdict"><b>Repeat.</b> The sender sent this event before{first
+      ? <>, at {clock(first.at)}. <Link href={`/inbox/${endpointId}/${first.id}`}>Open the first one</Link>.</>
+      : "."} Your server should act on an event ID only once.</p>
+  );
+}
+
+/** Everything that can differ, as text, with headers in a fixed order. */
+function comparable(request: CapturedDetail): string {
+  const headers = request.headers.map(([name, value]) => `${name.toLowerCase()}: ${value}`).sort();
+  return [`${request.method} ${request.path}${request.query}`, ...headers, "", ...pretty(request.body).split("\n")].join("\n");
+}
+
+function Compare({ endpointId, current, others }: { endpointId: string; current: CapturedDetail; others: Captured[] }) {
+  const choices = others.filter((r) => r.id !== current.id);
+  const suggested = choices.find((r) => r.seq === current.repeatOf) ?? choices.find((r) => r.seq < current.seq && r.path === current.path) ?? choices[0];
+  const [picked, setPicked] = useState(suggested?.id ?? "");
+  const [other, setOther] = useState<CapturedDetail | null>(null);
+  const [problem, setProblem] = useState("");
+  useEffect(() => {
+    if (!picked) return;
+    let live = true;
+    api<CapturedDetail>("GET", `/endpoints/${endpointId}/requests/${picked}`).then((r) => { if (live) { setOther(r); setProblem(""); } }, (e: unknown) => { if (live) setProblem(messageOf(e)); });
+    return () => { live = false; };
+  }, [endpointId, picked]);
+
+  if (!choices.length) return <p className="quiet">There is no other request to compare with yet.</p>;
+  const lines = other && diffLines(comparable(other), comparable(current));
+  const changed = lines?.filter((l) => l.kind !== "same").length ?? 0;
+  return (
+    <div className="compare">
+      <Field label="Compare with">{(id) => (
+        <select id={id} value={picked} onChange={(e) => setPicked(e.target.value)}>
+          {choices.map((r) => <option key={r.id} value={r.id}>{`${clock(r.at)}  ${r.method} ${r.path}  (${bytes(r.size)})`}</option>)}
+        </select>
+      )}</Field>
+      <Problem>{problem}</Problem>
+      {other && !lines && <p className="quiet">These requests are too long to compare here.</p>}
+      {lines && <>
+        <p role="status">{changed === 0 ? "The two requests are identical." : <>Lines with − are only in the other request. Lines with + are only in this one.</>}</p>
+        <pre className="code diff" tabIndex={0}>{lines.map((l, i) => <span key={i} className={l.kind}>{l.kind === "added" ? "+ " : l.kind === "removed" ? "− " : "  "}{l.text}{"\n"}</span>)}</pre>
+      </>}
+    </div>
   );
 }

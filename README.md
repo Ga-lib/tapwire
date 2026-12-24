@@ -13,8 +13,9 @@ A webhook inbox, API tester and uptime monitor for developers. No sign-up needed
 | Tool | What you get |
 | --- | --- |
 | **Inbox** | A URL that records every request and shows it live. Search by text, method or signature. Replay a request to any URL, or forward each one with up to five attempts. |
-| **Signature checks** | GitHub, Stripe, Shopify, Slack, Standard Webhooks and plain HMAC-SHA256. A failed check says why: wrong secret, missing header or old timestamp. |
-| **Tester** | Send a request and check its status, speed, headers, body or a JSON value. |
+| **Debugging** | Events that were sent twice are marked, any two requests can be compared line by line, and one request can be shared through a link that hides secret headers. The whole inbox exports to JSON. |
+| **Signature checks** | GitHub, Stripe, Shopify, Slack, Standard Webhooks and plain HMAC-SHA256. A failed check says why: wrong secret, missing header or old timestamp. Tapwire also gives you tested Node.js and Python code to make the same check on your own server. |
+| **Tester** | Paste a cURL command or fill in the form, then send a request and check its status, speed, headers, body or a JSON value. |
 | **Monitors** | The same checks every 5, 15 or 60 minutes, with p50 and p95 speed, incidents, Slack or Discord alerts and a public status page. |
 | **Command line** | Live webhooks on your own machine, without a tunnel. |
 
@@ -71,11 +72,12 @@ The routes are listed at [/docs](https://tapwire.pages.dev/docs) and described i
 
 ## Security
 
-- Workspace keys are random and stored only as SHA-256 hashes. A lost key cannot be recovered.
+- Workspace keys are random and stored only as SHA-256 hashes. A lost key cannot be recovered, and a leaked one can be replaced at once.
 - Signing secrets can be set but are never returned by the API.
 - Outgoing requests cannot reach private addresses or Tapwire itself, use only common web ports, stop after 10 seconds, and never follow redirects.
 - Replies from a webhook URL can only be JSON or plain text and are sandboxed, so the URL cannot host a web page.
 - The interface runs under a strict Content Security Policy with no inline scripts.
+- Share links are off until someone makes one, last 7 days, and hide headers and query values that look secret.
 - Rate limits apply to each address and each endpoint.
 
 Anyone who knows a webhook URL can send to it. Turn on signature checks if that matters, and do not send real customer data to a shared demo server.
@@ -88,9 +90,9 @@ npm run lint && npm run typecheck
 npm test
 ```
 
-The tests run inside the real Workers runtime with a real D1 database and real Durable Objects. Only the internet is replaced by a stand-in. They cover the published GitHub and Standard Webhooks signature examples, blocked addresses, access between workspaces on every route, overlapping schedule ticks, the full retry sequence and cache behaviour.
+The tests run inside the real Workers runtime with a real D1 database and real Durable Objects. Only the internet is replaced by a stand-in. They cover the published GitHub and Standard Webhooks signature examples, blocked addresses, access between workspaces on every route, overlapping schedule ticks, the full retry sequence, upgrades of endpoints made by an older version, and cache behaviour. The Node.js and Python code that the interface offers is run against genuine, changed, unsigned and expired requests.
 
-After each push, GitHub Actions waits for the new version to go live and then runs `scripts/live-check.mjs` in Chrome: it creates a workspace, receives a signed webhook over the live connection, replays it, tests an API, starts a monitor and deletes everything again.
+After each push, GitHub Actions waits for the new version to go live and then runs `scripts/live-check.mjs` in Chrome: it creates a workspace, receives a signed webhook over the live connection, compares, shares and replays requests, tests an API, starts a monitor and deletes everything again. The same check runs every day.
 
 ## Run it locally
 

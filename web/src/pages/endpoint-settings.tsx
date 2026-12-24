@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, messageOf, type EndpointDetail, type Provider } from "../api";
-import { Button, Check, ConfirmButton, Field, Problem } from "../ui";
+import { handlerCode } from "../handlers";
+import { Button, Check, Code, ConfirmButton, CopyButton, Field, Problem, Tabs } from "../ui";
 
 const PROVIDERS: [Provider, string, string][] = [
   ["none", "None", ""],
@@ -17,6 +18,7 @@ export function EndpointSettings({ id, onSaved, onDelete }: { id: string; onSave
   const [secret, setSecret] = useState("");
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const [problem, setProblem] = useState("");
+  const [language, setLanguage] = useState<"node" | "python">("node");
 
   useEffect(() => {
     let current = true;
@@ -71,6 +73,16 @@ export function EndpointSettings({ id, onSaved, onDelete }: { id: string; onSave
         <Field label="Type">{(f) => <select id={f} value={form.reply.contentType} onChange={(e) => reply({ contentType: e.target.value as EndpointDetail["reply"]["contentType"] })}><option>application/json</option><option>text/plain</option></select>}</Field>
         <Field label="Body">{(f) => <textarea id={f} rows={2} className="mono" spellCheck={false} maxLength={4000} value={form.reply.body} onChange={(e) => reply({ body: e.target.value })} />}</Field>
       </fieldset>
+      {form.provider !== "none" && (
+        <details>
+          <summary>Code to check this signature in your own server</summary>
+          <div className="row between">
+            <Tabs label="Language" value={language} onChange={setLanguage} tabs={[{ id: "node", label: "Node.js" }, { id: "python", label: "Python" }]} />
+            <CopyButton text={handlerCode(form.provider, language)} label="Copy code" />
+          </div>
+          <Code text={handlerCode(form.provider, language)} />
+        </details>
+      )}
       <Problem>{problem}</Problem>
       <div className="row between">
         <div className="row"><Button type="submit" kind="main" busy={state === "saving"}>{state === "saving" ? "Saving…" : "Save settings"}</Button><span role="status">{state === "saved" && "Saved"}</span></div>

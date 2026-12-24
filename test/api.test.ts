@@ -17,6 +17,15 @@ describe("access", () => {
     expect(JSON.stringify(rows.results)).not.toContain(client.key);
   });
 
+  it("replaces the key and stops the old one at once", async () => {
+    const client = await Client.create();
+    const old = client.key;
+    client.key = (await client.expect<{ key: string }>(201, "POST", "/workspace/key")).key;
+    await client.expect(200, "GET", "/workspace");
+    client.key = old;
+    await client.expect(401, "GET", "/workspace");
+  });
+
   it("hides one workspace from another on every route", async () => {
     const [owner, other] = [await Client.create(), await Client.create()];
     const endpoint = await owner.expect<EndpointJson>(201, "POST", "/endpoints", { name: "Mine" });
@@ -25,6 +34,7 @@ describe("access", () => {
       ["GET", `/endpoints/${endpoint.id}`], ["PATCH", `/endpoints/${endpoint.id}`, { name: "x" }], ["DELETE", `/endpoints/${endpoint.id}`],
       ["GET", `/endpoints/${endpoint.id}/requests`], ["DELETE", `/endpoints/${endpoint.id}/requests`], ["GET", `/endpoints/${endpoint.id}/requests/x`],
       ["POST", `/endpoints/${endpoint.id}/requests/x/replay`, { url: "https://example.com" }], ["POST", `/endpoints/${endpoint.id}/sample`],
+      ["POST", `/endpoints/${endpoint.id}/requests/x/share`], ["DELETE", `/endpoints/${endpoint.id}/requests/x/share`],
       ["POST", `/endpoints/${endpoint.id}/ticket`], ["GET", `/monitors/${mine.id}`], ["PUT", `/monitors/${mine.id}`, monitor("https://json.example.com/")],
       ["POST", `/monitors/${mine.id}/run`], ["DELETE", `/monitors/${mine.id}`],
     ];
@@ -169,5 +179,5 @@ describe("cleaning up", () => {
 it("describes every API route in the OpenAPI document", async () => {
   const doc = (await (await call("/openapi.json")).json()) as { openapi: string; paths: Record<string, object> };
   expect(doc.openapi).toBe("3.1.0");
-  expect(Object.values(doc.paths).flatMap((p) => Object.keys(p)).length).toBeGreaterThanOrEqual(23);
+  expect(Object.values(doc.paths).flatMap((p) => Object.keys(p)).length).toBeGreaterThanOrEqual(27);
 });

@@ -4,6 +4,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "23 2 * * *" # A daily check of the live site. GitHub emails the owner when it fails.
 permissions:
   contents: read
 concurrency:
@@ -40,4 +42,4 @@ jobs:
           cache: npm
       - run: npm ci --no-fund
       - name: Wait for the new version, then use it in Chrome
-        run: npm run check:live -- https://tapwire.pages.dev "$GITHUB_SHA"
+        run: npm run check:live -- https://tapwire.pages.dev ${{ github.event_name == 'push' && github.sha || '' }}

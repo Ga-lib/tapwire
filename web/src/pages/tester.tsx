@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { api, messageOf, type SendResult } from "../api";
 import { bytes, millis, toCurl } from "../format";
+import { parseCurl } from "../curl";
 import { go } from "../router";
-import { Button, Code, CopyButton, emptyDraft, Headers, Problem, RequestFields, requestFrom, Tabs, type Draft } from "../ui";
+import { Button, Code, CopyButton, emptyDraft, Field, Headers, Problem, RequestFields, requestFrom, Tabs, type Draft } from "../ui";
 
 const EXAMPLE: Draft = {
   ...emptyDraft, url: "https://registry.npmjs.org/react/latest", headers: "Accept: application/json",
@@ -19,6 +20,9 @@ export function Tester() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [tab, setTab] = useState<"body" | "headers">("body");
+  const [pasting, setPasting] = useState(false);
+  const [command, setCommand] = useState("");
+  const [pasteProblem, setPasteProblem] = useState("");
   const change = (next: Draft) => { kept = next; setDraft(next); };
 
   const run = async () => {
@@ -29,12 +33,29 @@ export function Tester() {
     } catch (error) { setProblem(messageOf(error)); setResult(null); }
     setBusy(false);
   };
+  const read = () => {
+    try {
+      change({ ...draft, ...parseCurl(command) });
+      setPasting(false);
+      setCommand("");
+      setPasteProblem("");
+    } catch (error) { setPasteProblem(messageOf(error)); }
+  };
   let curl = "";
   try { if (draft.url) curl = toCurl(requestFrom(draft)); } catch { /* The form shows the problem on send. */ }
 
   return (
     <div className="page tester">
-      <h1>API tester</h1>
+      <div className="row between"><h1>API tester</h1><Button aria-expanded={pasting} onClick={() => setPasting(!pasting)}>{pasting ? "Close" : "Paste a cURL command"}</Button></div>
+      {pasting && (
+        <form className="panel" onSubmit={(e) => { e.preventDefault(); read(); }}>
+          <Field label="cURL command" hint="Most API docs have one. In a browser's Network tab, use Copy as cURL (bash).">{(id) => (
+            <textarea id={id} rows={5} className="mono" required autoFocus autoCapitalize="none" spellCheck={false} placeholder={"curl https://api.example.com/orders \\\n  -H 'Accept: application/json'"} value={command} onChange={(e) => setCommand(e.target.value)} />
+          )}</Field>
+          <Problem>{pasteProblem}</Problem>
+          <div className="row"><Button type="submit" kind="main">Fill in the request</Button></div>
+        </form>
+      )}
       <div className="split even">
         <form onSubmit={(e) => { e.preventDefault(); void run(); }}>
           <RequestFields draft={draft} onChange={change} />

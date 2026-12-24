@@ -17,6 +17,7 @@ export function Status({ slug }: { slug: string }) {
   const down = page?.monitors.filter((m) => m.state === "down").length ?? 0;
   return (
     <main className="page status-page">
+      {problem && !page && <h1>No status to show</h1>}
       <Problem>{problem}</Problem>
       {!page && !problem && <p className="quiet" role="status">Loading…</p>}
       {page && <>

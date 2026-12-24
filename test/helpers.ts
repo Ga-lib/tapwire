@@ -39,7 +39,7 @@ export class Client {
 }
 
 export interface EndpointJson { id: string; url: string; name: string; hasSecret: boolean; provider: string }
-export interface PageJson { requests: { id: string; seq: number; path: string; signature: string }[]; next: number | null; total: number }
+export interface PageJson { requests: { id: string; seq: number; path: string; signature: string; repeatOf: number | null }[]; next: number | null; total: number }
 export interface RequestJson {
   body: string; encoding: string; query: string; headers: [string, string][]; signature: string; signatureDetail: string;
   deliveries: { state: string; status: number | null; attempts: number; kind: string; nextAt: number | null }[];

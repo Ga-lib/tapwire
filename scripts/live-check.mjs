@@ -48,6 +48,20 @@ try {
     await page.getByRole("button", { name: "Send a sample" }).click();
     await page.locator(".list .tag.good").waitFor();
   });
+  await step("mark a repeated event and compare it", async () => {
+    for (const total of [1, 2]) await fetch(`${hook}/twice`, { method: "POST", body: `{"total":${total}}`, headers: { "webhook-id": "msg_live_check" } });
+    await page.locator('.list li:has(.tag:text-is("Repeat")) a').click();
+    await page.getByRole("button", { name: "Compare" }).click();
+    await page.locator(".diff .added", { hasText: '"total": 2' }).waitFor();
+  });
+  await step("share a request and turn the link off", async () => {
+    await page.getByRole("button", { name: "Share" }).click();
+    const link = `${address}/api/v1/shared/${(await page.locator(".share .mono").textContent()).split("/").at(-1)}`;
+    assert.equal((await fetch(link)).status, 200);
+    await page.getByRole("button", { name: "Turn off" }).click();
+    await page.locator(".share").waitFor({ state: "detached" });
+    assert.equal((await fetch(link)).status, 404);
+  });
   await step("replay to another server", async () => {
     await page.getByLabel("Replay to").fill("https://api.github.com/zen");
     await page.getByRole("button", { name: "Replay" }).click();

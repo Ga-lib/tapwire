@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, messageOf, savedKey, type Workspace } from "../api";
+import { api, messageOf, savedKey, saveKey, type Workspace } from "../api";
 import { Link } from "../router";
 import { useSession } from "../session";
 import { Button, ConfirmButton, CopyButton, Field, Problem } from "../ui";
@@ -12,13 +12,23 @@ export function Settings() {
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const key = savedKey() ?? "";
+  const [key, setKey] = useState(() => savedKey() ?? "");
+  const [replaced, setReplaced] = useState(false);
 
   const save = async () => {
     setBusy(true);
     setProblem("");
     try { update(await api<Workspace>("PATCH", "/workspace", { name, slug: slug.trim() || null })); setSaved(true); } catch (error) { setProblem(messageOf(error)); }
     setBusy(false);
+  };
+  const replace = async () => {
+    try {
+      const made = await api<{ key: string }>("POST", "/workspace/key");
+      saveKey(made.key);
+      setKey(made.key);
+      setReplaced(true);
+      setProblem("");
+    } catch (error) { setProblem(messageOf(error)); }
   };
   const remove = async () => {
     try { await api("DELETE", "/workspace"); leave(); } catch (error) { setProblem(messageOf(error)); }
@@ -30,7 +40,8 @@ export function Settings() {
         <h2>Your key</h2>
         <p>This key is the only way back into the workspace, and it cannot be recovered. Save it in a password manager, and use it to open the workspace on another device or call the API.</p>
         <p className="mono key">{shown ? key : `${key.slice(0, 5)}${"•".repeat(24)}`}</p>
-        <div className="row"><CopyButton text={key} label="Copy key" kind="main" /><Button aria-pressed={shown} onClick={() => setShown(!shown)}>{shown ? "Hide" : "Show"}</Button></div>
+        <div className="row"><CopyButton text={key} label="Copy key" kind="main" /><Button aria-pressed={shown} onClick={() => setShown(!shown)}>{shown ? "Hide" : "Show"}</Button><ConfirmButton confirm="Stop the old key now" onConfirm={replace}>Replace key</ConfirmButton></div>
+        <p role="status">{replaced ? "The old key no longer works. Copy the new one and save it." : <span className="hint">Replace the key if someone else has seen it.</span>}</p>
       </section>
       <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <h2>Status page</h2>

@@ -101,6 +101,7 @@ export const Captured = z.object({
   size: z.number(),
   contentType: z.string(),
   signature,
+  repeatOf: z.number().nullable().openapi({ description: "The seq of the first request with the same event ID, when the sender sent it again." }),
 }).openapi("CapturedSummary");
 
 export const DeliveryBody = z.object({
@@ -125,6 +126,10 @@ export const CapturedDetail = Captured.extend({
   signatureDetail: z.string(),
   deliveries: z.array(DeliveryBody),
 }).openapi("CapturedRequest");
+
+export const Shared = CapturedDetail.omit({ deliveries: true, seq: true, repeatOf: true }).extend({ expiresAt: z.number() }).openapi("SharedRequest");
+
+export const ShareLink = z.object({ url: z.string(), expiresAt: z.number() }).openapi("ShareLink");
 
 export const CapturedPage = z.object({
   requests: z.array(Captured),

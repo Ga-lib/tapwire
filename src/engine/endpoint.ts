@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { eventKey } from "../core/event-key";
 import { forwardable, send, type HeaderPair } from "../core/http";
 import { fromBase64, toBase64, verify, type Provider, type Verification } from "../core/signature";
 
@@ -35,6 +36,8 @@ export interface CapturedSummary {
   size: number;
   contentType: string;
   signature: Verification["state"];
+  /** The number of the first request that carried the same event, when this one repeats it. */
+  repeatOf: number | null;
 }
 
 export interface Delivery {
@@ -81,7 +84,8 @@ const TICKET_MS = 60_000;
 /** Waits before attempts 2 to 5. */
 const BACKOFF = [10_000, 60_000, 300_000, 1_800_000];
 
-const SUMMARY = "seq, id, at, method, path, size, content_type, signature";
+const SUMMARY = "seq, id, at, method, path, size, content_type, signature, repeat_of";
+const SCHEMA = 2;
 type Row = Record<string, SqlStorageValue>;
 
 const summary = (row: Row): CapturedSummary => ({
@@ -93,6 +97,7 @@ const summary = (row: Row): CapturedSummary => ({
   size: row.size as number,
   contentType: row.content_type as string,
   signature: row.signature as Verification["state"],
+  repeatOf: row.repeat_of as number | null,
 });
 
 const delivery = (row: Row): Delivery => ({
@@ -118,6 +123,19 @@ export class EndpointRoom extends DurableObject<EngineEnv> {
     super(ctx, env);
     // Kept in memory, so receiving a webhook never waits for the shared database.
     this.config = ctx.storage.kv.get<EndpointConfig>("config") ?? null;
+    if (this.config) this.upgrade();
+  }
+
+  /** Endpoints made by an older version get the newer columns the first time they wake up. */
+  private upgrade() {
+    const { kv, sql } = this.ctx.storage;
+    if ((kv.get<number>("schema") ?? 1) >= SCHEMA) return;
+    this.ctx.storage.transactionSync(() => {
+      sql.exec("ALTER TABLE requests ADD COLUMN event_key TEXT");
+      sql.exec("ALTER TABLE requests ADD COLUMN repeat_of INTEGER");
+      sql.exec("CREATE INDEX requests_by_event ON requests(event_key)");
+      kv.put("schema", SCHEMA);
+    });
   }
 
   configure(change: Partial<EndpointConfig>): PublicConfig {
@@ -127,8 +145,9 @@ export class EndpointRoom extends DurableObject<EngineEnv> {
           seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, at INTEGER NOT NULL,
           method TEXT NOT NULL, path TEXT NOT NULL, query TEXT NOT NULL, headers TEXT NOT NULL,
           body TEXT NOT NULL, encoding TEXT NOT NULL, size INTEGER NOT NULL, content_type TEXT NOT NULL,
-          signature TEXT NOT NULL, signature_detail TEXT NOT NULL
+          signature TEXT NOT NULL, signature_detail TEXT NOT NULL, event_key TEXT, repeat_of INTEGER
         );
+        CREATE INDEX IF NOT EXISTS requests_by_event ON requests(event_key);
         CREATE TABLE IF NOT EXISTS deliveries (
           id TEXT PRIMARY KEY, request_id TEXT NOT NULL, target TEXT NOT NULL, kind TEXT NOT NULL,
           state TEXT NOT NULL, attempts INTEGER NOT NULL, status INTEGER, ms INTEGER, error TEXT,
@@ -136,6 +155,7 @@ export class EndpointRoom extends DurableObject<EngineEnv> {
         );
         CREATE INDEX IF NOT EXISTS deliveries_by_request ON deliveries(request_id);
       `);
+      this.ctx.storage.kv.put("schema", SCHEMA);
     }
     this.config = { ...(this.config ?? DEFAULT_CONFIG), ...change };
     this.ctx.storage.kv.put("config", this.config);
@@ -172,11 +192,13 @@ export class EndpointRoom extends DurableObject<EngineEnv> {
     const id = crypto.randomUUID();
     const contentType = incoming.headers.find(([name]) => name.toLowerCase() === "content-type")?.[1] ?? "";
     const sql = this.ctx.storage.sql;
+    const event = eventKey(incoming.headers, body);
+    const first = event ? sql.exec("SELECT MIN(seq) AS seq FROM requests WHERE event_key = ?", event).one().seq : null;
     const row = sql.exec(
-      `INSERT INTO requests (id, at, method, path, query, headers, body, encoding, size, content_type, signature, signature_detail)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${SUMMARY}`,
+      `INSERT INTO requests (id, at, method, path, query, headers, body, encoding, size, content_type, signature, signature_detail, event_key, repeat_of)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${SUMMARY}`,
       id, now, incoming.method, incoming.path, incoming.query, JSON.stringify(incoming.headers), body, encoding,
-      incoming.body.byteLength, contentType, check.state, check.detail,
+      incoming.body.byteLength, contentType, check.state, check.detail, event, first ?? null,
     ).one();
     sql.exec("DELETE FROM requests WHERE seq <= ?", (row.seq as number) - KEEP_REQUESTS);
     this.broadcast({ type: "request", request: summary(row) });

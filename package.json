@@ -1,6 +1,6 @@
 {
   "name": "tapwire",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Webhook inbox, API tester and uptime monitor for developers.",
   "license": "MIT",
   "author": "Wakib Jahan Galib",
@@ -47,7 +47,7 @@
     "dev": "vite build && wrangler d1 migrations apply DB --local -c wrangler.local.jsonc && wrangler dev -c wrangler.local.jsonc",
     "lint": "eslint .",
     "typecheck": "tsc && tsc -p web",
-    "test": "vitest run",
+    "test": "vitest run && node test/handlers.check.mjs",
     "build:engine": "esbuild src/engine/index.ts --bundle --format=esm --target=es2024 --external:cloudflare:workers --outfile=dist-engine/engine.js",
     "deploy:engine": "wrangler deploy -c engine/wrangler.jsonc",
     "deploy:app": "npm run build && wrangler pages deploy",

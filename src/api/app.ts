@@ -141,6 +141,16 @@ app.openapi(createRoute({
   return c.body(null, 204);
 });
 
+app.openapi(createRoute({
+  method: "post", path: "/api/v1/workspace/key", tags: ["Workspace"], summary: "Replace the workspace key", security: secured,
+  description: "The old key stops working at once.",
+  middleware: guarded, responses: { ...created(z.object({ key: z.string() }), "The new key"), ...fails },
+}), async (c) => {
+  const key = newKey();
+  await c.env.DB.prepare("UPDATE workspaces SET key_hash = ? WHERE id = ?").bind(await hashKey(key), c.var.workspace.id).run();
+  return c.json({ key }, 201);
+});
+
 // Endpoints
 
 interface EndpointRow { id: string; name: string; created_at: number }
@@ -300,6 +310,56 @@ app.openapi(createRoute({
   const result = await room.replay(rid, url);
   if (!result) throw notFound("This request");
   return c.json(result, 201);
+});
+
+// Share links
+
+const SHARE_DAYS = 7;
+const SECRET_NAME = /auth|cookie|token|secret|signature|hmac|api-?key|password/i;
+
+app.openapi(createRoute({
+  method: "post", path: "/api/v1/endpoints/{id}/requests/{rid}/share", tags: ["Requests"], summary: "Make a public link to one request", security: secured,
+  description: `The link works for ${SHARE_DAYS} days. Headers and query values that look secret are hidden. The body is shown as it is. Sharing again renews the same link.`,
+  middleware: guarded, request: { params: requestParams }, responses: { ...created(S.ShareLink, "The link"), ...fails },
+}), async (c) => {
+  const { id, rid } = c.req.valid("param");
+  const { room } = await ownEndpoint(c, id);
+  if (!(await room.read(rid))) throw notFound("This request");
+  const now = Date.now();
+  const [, saved] = await c.env.DB.batch<{ id: string }>([
+    c.env.DB.prepare("DELETE FROM shares WHERE endpoint_id = ? AND expires_at < ?").bind(id, now),
+    c.env.DB.prepare(
+      `INSERT INTO shares (id, endpoint_id, request_id, expires_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (endpoint_id, request_id) DO UPDATE SET expires_at = excluded.expires_at RETURNING id`,
+    ).bind(randomId(24), id, rid, now + SHARE_DAYS * DAY),
+  ]);
+  return c.json({ url: `${new URL(c.req.url).origin}/shared/${saved!.results[0]!.id}`, expiresAt: now + SHARE_DAYS * DAY }, 201);
+});
+
+app.openapi(createRoute({
+  method: "delete", path: "/api/v1/endpoints/{id}/requests/{rid}/share", tags: ["Requests"], summary: "Turn off the public link", security: secured,
+  middleware: guarded, request: { params: requestParams }, responses: { ...gone, ...fails },
+}), async (c) => {
+  const { id, rid } = c.req.valid("param");
+  await ownEndpoint(c, id);
+  await c.env.DB.prepare("DELETE FROM shares WHERE endpoint_id = ? AND request_id = ?").bind(id, rid).run();
+  return c.body(null, 204);
+});
+
+app.openapi(createRoute({
+  method: "get", path: "/api/v1/shared/{share}", tags: ["Requests"], summary: "Read a shared request",
+  middleware: [limit("api")], request: { params: z.object({ share: z.string().max(40) }) }, responses: { ...ok(S.Shared, "The request"), ...fails },
+}), async (c) => {
+  const share = await c.env.DB.prepare("SELECT endpoint_id, request_id, expires_at FROM shares WHERE id = ? AND expires_at > ?")
+    .bind(c.req.valid("param").share, Date.now()).first<{ endpoint_id: string; request_id: string; expires_at: number }>();
+  const request = share && (await c.env.ENDPOINTS.getByName(share.endpoint_id).read(share.request_id));
+  if (!share || !request) throw new ApiError(404, "not_found", "This link has expired or was turned off.");
+  const { deliveries: _deliveries, seq: _seq, repeatOf: _repeatOf, ...rest } = request;
+  const headers = (request.headers as HeaderPair[]).map(([name, value]): HeaderPair => [name, SECRET_NAME.test(name) ? "(hidden)" : value]);
+  const params = new URLSearchParams(request.query);
+  for (const name of new Set(params.keys())) if (SECRET_NAME.test(name)) params.set(name, "(hidden)");
+  const query = params.size ? `?${params}` : "";
+  return c.json({ ...rest, headers, query, expiresAt: share.expires_at }, 200);
 });
 
 // API tester
