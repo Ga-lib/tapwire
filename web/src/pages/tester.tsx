@@ -5,8 +5,8 @@ import { go } from "../router";
 import { Button, Code, CopyButton, emptyDraft, Headers, Problem, RequestFields, requestFrom, Tabs, type Draft } from "../ui";
 
 const EXAMPLE: Draft = {
-  ...emptyDraft, url: "https://api.github.com/repos/cloudflare/workers-sdk", headers: "Accept: application/json",
-  assertions: [{ type: "status", equals: 200 }, { type: "latency", below: 2000 }, { type: "json", path: "owner.login", equals: "cloudflare" }],
+  ...emptyDraft, url: "https://registry.npmjs.org/react/latest", headers: "Accept: application/json",
+  assertions: [{ type: "status", equals: 200 }, { type: "latency", below: 2000 }, { type: "json", path: "name", equals: "react" }],
 };
 
 /** Kept while the tab is open, so moving between pages does not lose the request. */
