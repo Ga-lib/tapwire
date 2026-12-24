@@ -1,0 +1,11 @@
+{
+  // The interface and the API, on Cloudflare Pages. The engine must be deployed first.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tapwire",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [{ "binding": "DB", "database_name": "tapwire", "database_id": "3a157752-a52f-4c63-9049-e2c35ec056dc" }],
+  "durable_objects": { "bindings": [{ "name": "ENDPOINTS", "class_name": "EndpointRoom", "script_name": "tapwire-engine" }] },
+  "services": [{ "binding": "ENGINE", "service": "tapwire-engine", "entrypoint": "Engine" }],
+  "vars": { "APP_HOST": "tapwire.pages.dev" }
+}

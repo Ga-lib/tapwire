@@ -1,0 +1,57 @@
+{
+  "name": "tapwire",
+  "version": "1.0.0",
+  "description": "Webhook inbox, API tester and uptime monitor for developers.",
+  "license": "MIT",
+  "author": "Wakib Jahan Galib",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ga-lib/tapwire.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "tapwire": "cli/tapwire.mjs"
+  },
+  "files": [
+    "cli"
+  ],
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@hono/zod-openapi": "^1.6.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "hono": "^5.0.5",
+    "playwright-core": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0",
+    "zod": "^4.6.7"
+  },
+  "scripts": {
+    "build": "vite build && npm run build:worker",
+    "build:worker": "esbuild src/pages.ts --bundle --format=esm --target=es2024 --minify --external:cloudflare:workers --outfile=dist/_worker.js",
+    "dev": "vite build && wrangler d1 migrations apply DB --local -c wrangler.local.jsonc && wrangler dev -c wrangler.local.jsonc",
+    "lint": "eslint .",
+    "typecheck": "tsc && tsc -p web",
+    "test": "vitest run",
+    "build:engine": "esbuild src/engine/index.ts --bundle --format=esm --target=es2024 --external:cloudflare:workers --outfile=dist-engine/engine.js",
+    "deploy:engine": "wrangler deploy -c engine/wrangler.jsonc",
+    "deploy:app": "npm run build && wrangler pages deploy",
+    "migrate": "wrangler d1 migrations apply DB --remote -c engine/wrangler.jsonc"
+  },
+  "private": true
+}

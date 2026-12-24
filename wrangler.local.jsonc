@@ -1,0 +1,19 @@
+{
+  // One Worker for local development and tests. Production uses wrangler.jsonc and engine/wrangler.jsonc.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tapwire-local",
+  "main": "src/local.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*", "/h/*", "/openapi.json"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "tapwire", "database_id": "local", "migrations_dir": "migrations" }],
+  "durable_objects": { "bindings": [{ "name": "ENDPOINTS", "class_name": "EndpointRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["EndpointRoom"] }],
+  "services": [{ "binding": "ENGINE", "service": "tapwire-local", "entrypoint": "Engine" }],
+  "ratelimits": [
+    { "name": "LIMIT_API", "namespace_id": "5101", "simple": { "limit": 300, "period": 60 } },
+    { "name": "LIMIT_SEND", "namespace_id": "5102", "simple": { "limit": 30, "period": 60 } },
+    { "name": "LIMIT_SIGNUP", "namespace_id": "5103", "simple": { "limit": 5, "period": 60 } }
+  ],
+  "triggers": { "crons": ["* * * * *", "17 3 * * *"] },
+  "vars": { "APP_HOST": "tapwire.pages.dev" }
+}

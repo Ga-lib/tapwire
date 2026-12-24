@@ -1,0 +1,21 @@
+{
+  // Webhook storage, retries and the monitor schedule. It has no public address.
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "tapwire-engine",
+  "main": "../src/engine/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true, "traces": { "enabled": true } },
+  // This ID belongs to the original account. Replace it here and in ../wrangler.jsonc to use another one.
+  "d1_databases": [{ "binding": "DB", "database_name": "tapwire", "database_id": "3a157752-a52f-4c63-9049-e2c35ec056dc", "migrations_dir": "../migrations" }],
+  "durable_objects": { "bindings": [{ "name": "ENDPOINTS", "class_name": "EndpointRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["EndpointRoom"] }],
+  "ratelimits": [
+    { "name": "LIMIT_API", "namespace_id": "5201", "simple": { "limit": 300, "period": 60 } },
+    { "name": "LIMIT_SEND", "namespace_id": "5202", "simple": { "limit": 30, "period": 60 } },
+    { "name": "LIMIT_SIGNUP", "namespace_id": "5203", "simple": { "limit": 5, "period": 60 } }
+  ],
+  "triggers": { "crons": ["* * * * *", "17 3 * * *"] },
+  "vars": { "APP_HOST": "tapwire.pages.dev" }
+}
