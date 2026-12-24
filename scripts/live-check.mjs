@@ -55,13 +55,13 @@ try {
   });
   await step("test an API", async () => {
     await page.getByRole("link", { name: "Tester" }).click();
-    await page.getByLabel("URL").fill("https://www.cloudflare.com/cdn-cgi/trace");
+    await page.getByLabel("URL", { exact: true }).fill("https://www.cloudflare.com/cdn-cgi/trace");
     await page.getByRole("button", { name: "Send request" }).click();
     await page.getByText("Pass").first().waitFor();
   });
   await step("start a monitor", async () => {
     await page.getByRole("button", { name: "Save as a monitor" }).click();
-    await page.getByLabel("Name").fill("Live check");
+    await page.getByLabel("Name", { exact: true }).fill("Live check");
     await page.getByRole("button", { name: "Create monitor" }).click();
     await page.getByRole("button", { name: "Check now" }).waitFor();
     await page.getByText("Up.").waitFor();
