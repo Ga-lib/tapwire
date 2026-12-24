@@ -33,6 +33,10 @@ try {
     key = await page.evaluate(() => localStorage.getItem("tapwire.key"));
   });
   const hook = (await page.locator(".url").textContent()).trim();
+  await step("copy the URL", async () => {
+    await page.getByRole("button", { name: "Copy URL" }).click();
+    await page.getByRole("button", { name: "Copied" }).waitFor();
+  });
   await step("receive a webhook over the live connection", async () => {
     const response = await fetch(`${hook}/orders?from=check`, { method: "POST", body: '{"total":1850}' });
     assert.equal(response.status, 200);

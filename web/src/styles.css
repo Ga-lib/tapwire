@@ -88,6 +88,10 @@ form { display: grid; gap: 1.25rem; align-content: start; }
 .headers dt { font-weight: 600; overflow-wrap: anywhere; }
 .headers dd { overflow-wrap: anywhere; }
 
+.copy-box { position: fixed; top: 0; left: 0; width: 1px; min-height: 0; height: 1px; padding: 0; border: 0; opacity: 0; }
+.copy-by-hand { display: grid; gap: 0.35rem; flex: 1 0 100%; }
+.url, .key, .share .mono { user-select: all; }
+
 /* Pages */
 .page { padding: 2rem var(--edge) 5rem; display: grid; gap: 1.5rem; align-content: start; max-width: 96rem; margin-inline: auto; grid-template-columns: minmax(0, 1fr); }
 .page > .button { justify-self: start; }

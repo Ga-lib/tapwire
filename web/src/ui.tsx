@@ -10,17 +10,51 @@ export function Button({ kind = "plain", busy = false, children, className = "",
   );
 }
 
+/** The older way to copy. It still works in browsers inside other apps, which often lack the clipboard API. */
+function copyBySelecting(text: string): boolean {
+  const box = document.createElement("textarea");
+  box.value = text;
+  box.readOnly = true;
+  box.className = "copy-box";
+  const focused = document.activeElement;
+  document.body.append(box);
+  box.select();
+  box.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch { /* Reported as not copied. */ }
+  box.remove();
+  if (focused instanceof HTMLElement) focused.focus();
+  return ok;
+}
+
+async function copy(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return copyBySelecting(text);
+  }
+}
+
 export function CopyButton({ text, label = "Copy", kind }: { text: string; label?: string; kind?: "main" | "plain" | "quiet" }) {
   const [state, setState] = useState<"idle" | "done" | "failed">("idle");
   useEffect(() => {
-    if (state === "idle") return;
+    if (state !== "done") return;
     const timer = setTimeout(() => setState("idle"), 1600);
     return () => clearTimeout(timer);
   }, [state]);
   return (
-    <Button kind={kind} onClick={() => navigator.clipboard.writeText(text).then(() => setState("done"), () => setState("failed"))}>
-      <span aria-live="polite">{state === "done" ? "Copied" : state === "failed" ? "Press and hold to copy" : label}</span>
-    </Button>
+    <>
+      <Button kind={kind} onClick={() => void copy(text).then((ok) => setState(ok ? "done" : "failed"))}>
+        <span aria-live="polite">{state === "done" ? "Copied" : label}</span>
+      </Button>
+      {state === "failed" && (
+        <label className="copy-by-hand">
+          This browser blocked copying. Copy the text from here:
+          <textarea readOnly rows={2} className="mono" value={text} autoFocus onFocus={(e) => e.target.select()} />
+        </label>
+      )}
+    </>
   );
 }
 
