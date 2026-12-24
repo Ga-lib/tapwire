@@ -19,6 +19,8 @@ import { sampleFor } from "./samples";
 import * as S from "./schemas";
 import { summarize, type CheckRow } from "./stats";
 
+declare const BUILD_VERSION: string | undefined;
+
 export const LIMITS = { endpoints: 10, monitors: 5, monitorsOverall: 50 };
 const DAY = 86_400_000;
 const STATUS_CACHE_SECONDS = 60;
@@ -466,7 +468,7 @@ app.openapi(createRoute({
 
 app.get("/api/health", async (c) => {
   await c.env.DB.prepare("SELECT 1").first();
-  return c.json({ ok: true });
+  return c.json({ ok: true, version: typeof BUILD_VERSION === "string" ? BUILD_VERSION : "local" });
 });
 
 app.doc31("/openapi.json", (c) => ({

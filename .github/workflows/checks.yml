@@ -27,3 +27,17 @@ jobs:
       - name: Validate the engine configuration and bundle
         run: npx wrangler deploy --dry-run -c engine/wrangler.jsonc
       - run: npm audit --audit-level=high
+  live:
+    needs: checks
+    if: github.event_name != 'pull_request' && github.repository == 'Ga-lib/tapwire'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-fund
+      - name: Wait for the new version, then use it in Chrome
+        run: npm run check:live -- https://tapwire.pages.dev "$GITHUB_SHA"

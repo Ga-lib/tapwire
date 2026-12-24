@@ -43,7 +43,7 @@
   },
   "scripts": {
     "build": "vite build && npm run build:worker",
-    "build:worker": "esbuild src/pages.ts --bundle --format=esm --target=es2024 --minify --external:cloudflare:workers --outfile=dist/_worker.js",
+    "build:worker": "node scripts/build-worker.mjs",
     "dev": "vite build && wrangler d1 migrations apply DB --local -c wrangler.local.jsonc && wrangler dev -c wrangler.local.jsonc",
     "lint": "eslint .",
     "typecheck": "tsc && tsc -p web",
@@ -51,7 +51,8 @@
     "build:engine": "esbuild src/engine/index.ts --bundle --format=esm --target=es2024 --external:cloudflare:workers --outfile=dist-engine/engine.js",
     "deploy:engine": "wrangler deploy -c engine/wrangler.jsonc",
     "deploy:app": "npm run build && wrangler pages deploy",
-    "migrate": "wrangler d1 migrations apply DB --remote -c engine/wrangler.jsonc"
+    "migrate": "wrangler d1 migrations apply DB --remote -c engine/wrangler.jsonc",
+    "check:live": "node scripts/live-check.mjs"
   },
   "private": true
 }

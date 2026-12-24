@@ -90,6 +90,8 @@ npm test
 
 The tests run inside the real Workers runtime with a real D1 database and real Durable Objects. Only the internet is replaced by a stand-in. They cover the published GitHub and Standard Webhooks signature examples, blocked addresses, access between workspaces on every route, overlapping schedule ticks, the full retry sequence and cache behaviour.
 
+After each push, GitHub Actions waits for the new version to go live and then runs `scripts/live-check.mjs` in Chrome: it creates a workspace, receives a signed webhook over the live connection, replays it, tests an API, starts a monitor and deletes everything again.
+
 ## Run it locally
 
 ```bash
