@@ -54,5 +54,8 @@
     "migrate": "wrangler d1 migrations apply DB --remote -c engine/wrangler.jsonc",
     "check:live": "node scripts/live-check.mjs"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "ws": "^8.23.4"
+  }
 }
